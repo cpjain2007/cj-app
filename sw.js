@@ -19,7 +19,7 @@ self.addEventListener("fetch", (event) => {
       const cache = await caches.open(CACHE);
       try {
         const response = await fetch(request);
-        if (response.ok) event.waitUntil(cache.put(request, response.clone()));
+        if (response.ok && !new URL(request.url).search) event.waitUntil(cache.put(request, response.clone()));
         return response;
       } catch (error) {
         const saved = await cache.match(request, { ignoreSearch: true });

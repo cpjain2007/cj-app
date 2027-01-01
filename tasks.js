@@ -3,7 +3,7 @@ import { initializeApp } from "./vendor/firebase-app.js";
 import {
   initializeAuth, indexedDBLocalPersistence, connectAuthEmulator, onAuthStateChanged, signOut,
   createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile,
-  sendEmailVerification, sendPasswordResetEmail,
+  sendEmailVerification, sendPasswordResetEmail, applyActionCode, verifyPasswordResetCode, confirmPasswordReset,
 } from "./vendor/firebase-auth.js";
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator,
@@ -49,6 +49,8 @@ const ERRORS = {
   "auth/user-not-found": "That email and password don't match.",
   "auth/invalid-email": "That email address doesn't look right.",
   "auth/email-already-in-use": "There is already an account with that email. Sign in instead.",
+  "auth/expired-action-code": "That link has expired. Ask for a new one in CJ.",
+  "auth/invalid-action-code": "That link has already been used or replaced by a newer one.",
   "auth/weak-password": "Choose a longer password.",
   "auth/password-does-not-meet-requirements": "Choose a stronger password.",
   "auth/too-many-requests": "Too many attempts. Wait a few minutes and try again.",
@@ -194,6 +196,62 @@ function showSignIn(creating = false) {
       }, "link"),
     )
   );
+}
+
+// Handles the links in "confirm your email" and "reset your password" emails.
+export async function showEmailLink(params) {
+  active = false; // keep the normal screens from replacing this one
+  if (!auth) start();
+  const mode = params.get("mode");
+  const code = params.get("oobCode");
+  const finish = (title) => {
+    say("");
+    root.replaceChildren(h("div", { className: "card" },
+      h("h2", {}, title),
+      h("p", {}, "If CJ is on your Home Screen, go back to it there. Otherwise, continue here."),
+      button("Continue", () => show(null), "button primary")));
+  };
+
+  if (mode === "verifyEmail") {
+    // Needs a tap, because some email services open links automatically and would use up the code.
+    root.replaceChildren(h("div", { className: "card" },
+      h("h2", {}, "Confirm your email"),
+      button("Confirm", async () => {
+        try {
+          await applyActionCode(auth, code);
+          if (auth.currentUser) {
+            await auth.currentUser.reload();
+            await auth.currentUser.getIdToken(true);
+          }
+          finish("Email confirmed");
+        } catch (error) {
+          explain(error);
+        }
+      }, "button primary")));
+  } else if (mode === "resetPassword") {
+    try {
+      const email = await verifyPasswordResetCode(auth, code);
+      root.replaceChildren(form(
+        async (f) => {
+          await confirmPasswordReset(auth, code, f.elements.password.value);
+          finish("Password changed");
+        },
+        h("div", { className: "card" },
+          h("h2", {}, "Choose a new password"),
+          h("p", { className: "note" }, email),
+          field("New password", h("input", {
+            type: "password", name: "password", required: true, minLength: 8,
+            autocomplete: "new-password", placeholder: "At least 8 characters",
+          })),
+          h("button", { type: "submit", className: "button primary" }, "Save password"))));
+    } catch (error) {
+      root.replaceChildren(button("Go to sign in", () => show(null)));
+      explain(error);
+    }
+  } else {
+    show(null);
+    say("CJ can't open that kind of link.", true);
+  }
 }
 
 async function checkVerified() {
@@ -501,22 +559,42 @@ function showList(user, id) {
   };
   const lost = (error) => (error.code === "permission-denied" ? gone() : explain(error));
 
+  // A new list may still be on its way to the server, which refuses its tasks until it arrives.
+  // In that case, ask for the tasks again once the list has been saved.
+  let saving = false;
+  let retry = null;
+  function listenToTasks() {
+    const startedWhileSaving = saving;
+    listeners.push(onSnapshot(tasksRef, (snap) => {
+      tasks = snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) }));
+      drawTasks();
+    }, (error) => {
+      if (error.code !== "permission-denied" || !startedWhileSaving) lost(error);
+      else if (saving) retry = listenToTasks;
+      else listenToTasks();
+    }));
+  }
+
   listeners.push(
-    onSnapshot(ref, (snap) => {
+    onSnapshot(ref, { includeMetadataChanges: true }, (snap) => {
       if (!snap.exists()) {
         if (!snap.metadata.fromCache) gone();
         else say("This list isn't saved on this phone. Connect to load it.");
         return;
       }
+      const first = !list;
       list = snap.data();
+      saving = snap.metadata.hasPendingWrites;
       $("title").textContent = list.name;
       fillPeople(assignee, assignee.value);
       drawPeople();
       drawTasks();
-    }, lost),
-    onSnapshot(tasksRef, (snap) => {
-      tasks = snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) }));
-      drawTasks();
+      if (first) listenToTasks();
+      if (!saving && retry) {
+        const again = retry;
+        retry = null;
+        again();
+      }
     }, lost)
   );
 }

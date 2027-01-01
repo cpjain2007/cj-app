@@ -19,6 +19,12 @@ function findScreen(hash) {
 
 // tasks.js and the Firebase code are large, so they load only when Tasks is first opened.
 let tasks = null;
+
+// Links in account emails open the app with ?mode=...&oobCode=...
+let emailLink = new URLSearchParams(location.search);
+if (emailLink.has("oobCode")) history.replaceState(null, "", "#/tasks");
+else emailLink = null;
+
 async function showTasks(screen) {
   try {
     tasks ??= await import("./tasks.js");
@@ -26,7 +32,10 @@ async function showTasks(screen) {
     $("tasks-view").textContent = "Tasks could not load. Connect to the internet and reopen the app.";
     return;
   }
-  if (location.hash === screen.hash) tasks.show(screen.listId);
+  if (location.hash !== screen.hash) return;
+  if (emailLink) tasks.showEmailLink(emailLink);
+  else tasks.show(screen.listId);
+  emailLink = null;
 }
 
 function showScreen() {

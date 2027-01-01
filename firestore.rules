@@ -59,8 +59,13 @@ service cloud.firestore {
           && changedMembers().hasOnly([me()]);
       }
 
-      allow read: if verified()
-        && (me() in resource.data.memberIds || myEmail() in resource.data.invites);
+      function canRead() {
+        return me() in resource.data.memberIds || myEmail() in resource.data.invites;
+      }
+
+      // "null" is a list that isn't saved yet: its creator may open it while it is still syncing.
+      allow get: if verified() && (resource == null || canRead());
+      allow list: if verified() && canRead();
       allow create: if verified() && valid(request.resource.data) && myNameOk()
         && request.resource.data.ownerId == me()
         && request.resource.data.memberIds == [me()]
