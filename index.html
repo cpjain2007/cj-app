@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CJ</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CJ">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f6f6f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101010" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <a id="back" href="#/" hidden>
+    <svg viewBox="0 0 12 20" width="12" height="20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span id="back-label"></span>
+  </a>
+  <h1 id="title">CJ</h1>
+</header>
+
+<main>
+  <section data-screen="home" hidden>
+    <div class="launcher">
+      <a class="app-icon" href="#/knowledge">
+        <span class="app-tile">
+          <svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><path d="M24 13c-4-3-10-4-17-4v27c7 0 13 1 17 4 4-3 10-4 17-4V9c-7 0-13 1-17 4Zm0 0v27"/></svg>
+        </span>
+        Knowledge
+      </a>
+    </div>
+  </section>
+
+  <section data-screen="knowledge" hidden>
+    <a class="card row" href="#/knowledge/bs-probability">
+      <span><strong>BS probability</strong><small>Chance that spot finishes above a level, and how volatility changes it</small></span>
+      <svg viewBox="0 0 12 20" width="9" height="15" aria-hidden="true"><path d="m2 2 8 8-8 8" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+  </section>
+
+  <section data-screen="bs-probability" hidden>
+    <div id="results">
+      <div class="tiles">
+        <div class="card"><div class="label"><i class="dot s1"></i><span id="name1"></span></div><div class="value" id="p1"></div></div>
+        <div class="card"><div class="label"><i class="dot s2"></i><span id="name2"></span></div><div class="value" id="p2"></div></div>
+      </div>
+      <p class="summary" id="summary" aria-live="polite"></p>
+    </div>
+    <p class="card" id="message" role="alert" hidden></p>
+
+    <div class="card" id="inputs"></div>
+
+    <div id="charts">
+      <div class="card">
+        <h2>Probability at each volatility</h2>
+        <p class="readout" id="read-vol"></p>
+        <div class="chart" id="chart-vol"></div>
+      </div>
+      <div class="card">
+        <h2>Where spot could finish</h2>
+        <p class="readout" id="read-dist"></p>
+        <div class="chart" id="chart-dist"></div>
+        <p class="note">The shaded area above the target is the probability.</p>
+      </div>
+      <div class="card">
+        <table><thead><tr><th>Volatility</th><th>Probability</th></tr></thead><tbody id="rows"></tbody></table>
+      </div>
+    </div>
+
+    <details class="card">
+      <summary>How it works</summary>
+      <p>Black-Scholes assumes the future spot is lognormal, which gives:</p>
+      <p class="formula">P(S<sub>T</sub> &gt; K) = N(d<sub>2</sub>)</p>
+      <p class="formula">d<sub>2</sub> = [ln(S/K) + (r − q − σ²/2)·T] / (σ·√T)</p>
+      <p>S is the current spot, K the target, r the annual rate, q the annual repo, σ the volatility and T the horizon in years.</p>
+      <ul>
+        <li><strong>Repo is a stock-borrow cost</strong>, so the forward grows at rate minus repo. Both are continuously compounded, with no dividends.</li>
+        <li><strong>Below 50% with zero rate and repo?</strong> A few very large gains are balanced by many smaller losses. The average stays at today's spot, but the typical outcome is lower.</li>
+        <li><strong>More volatility can also help.</strong> With a target above the forward (try 120%), the probability first rises with volatility, then falls.</li>
+        <li><strong>This is a risk-neutral probability</strong>, the kind used for pricing. It is not a forecast.</li>
+      </ul>
+    </details>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
