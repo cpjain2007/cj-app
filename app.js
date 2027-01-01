@@ -11,17 +11,37 @@ const SCREENS = {
   "#/knowledge/bs-probability": { name: "bs-probability", title: "BS probability", parent: "#/knowledge" },
 };
 
+function findScreen(hash) {
+  const list = hash.match(/^#\/tasks(?:\/(\w+))?$/);
+  if (!list) return SCREENS[hash] ?? SCREENS["#/"];
+  return { name: "tasks", title: "Tasks", parent: list[1] ? "#/tasks" : "#/", listId: list[1] ?? null };
+}
+
+// tasks.js and the Firebase code are large, so they load only when Tasks is first opened.
+let tasks = null;
+async function showTasks(screen) {
+  try {
+    tasks ??= await import("./tasks.js");
+  } catch {
+    $("tasks-view").textContent = "Tasks could not load. Connect to the internet and reopen the app.";
+    return;
+  }
+  if (location.hash === screen.hash) tasks.show(screen.listId);
+}
+
 function showScreen() {
-  const screen = SCREENS[location.hash] ?? SCREENS["#/"];
+  const screen = findScreen(location.hash);
   for (const s of document.querySelectorAll("[data-screen]")) s.hidden = s.dataset.screen !== screen.name;
   $("title").textContent = screen.title;
   $("back").hidden = !screen.parent;
   if (screen.parent) {
     $("back").href = screen.parent;
-    $("back-label").textContent = screen.parent === "#/" ? "Home" : SCREENS[screen.parent].title;
+    $("back-label").textContent = screen.parent === "#/" ? "Home" : findScreen(screen.parent).title;
   }
   scrollTo(0, 0);
   if (screen.name === "bs-probability") update();
+  if (screen.name === "tasks") showTasks({ ...screen, hash: location.hash });
+  else tasks?.hide();
 }
 
 /* ---------- BS probability ---------- */

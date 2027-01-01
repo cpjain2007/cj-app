@@ -3,11 +3,14 @@
 A web app that installs on the iPhone Home Screen and works offline.
 Plain HTML, CSS and JavaScript: there is no build step and nothing to install.
 
-- `index.html`: every screen (Home, Knowledge, BS probability)
+- `index.html`: every screen (Home, Knowledge, BS probability, Tasks)
 - `app.js`: navigation and the calculator
 - `black-scholes.js`: the formulas, ported from `learning-dash/models/black_scholes.py`
 - `chart.js`: the charts
 - `sw.js`: offline support
+- `tasks.js`: shared task lists, stored in Firebase
+- `firestore.rules`: who can see and change lists. This is what keeps them private
+- `firebase-config.js`: which Firebase project to use
 
 ## Add a topic under Knowledge
 
