@@ -1,5 +1,6 @@
 import * as bs from "./black-scholes.js";
 import { drawChart } from "./chart.js";
+import { numberField, parse, trim } from "./dom.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -12,6 +13,8 @@ const SCREENS = {
 };
 
 function findScreen(hash) {
+  const page = hash.match(/^#\/knowledge\/barrier-lab(?:\/([\w-]+))?$/);
+  if (page) return { name: "barrier-lab", title: "Barrier lab", parent: page[1] ? "#/knowledge/barrier-lab" : "#/knowledge", page: page[1] ?? null };
   const list = hash.match(/^#\/tasks(?:\/(\w+))?$/);
   if (!list) return SCREENS[hash] ?? SCREENS["#/"];
   return { name: "tasks", title: "Tasks", parent: list[1] ? "#/tasks" : "#/", listId: list[1] ?? null };
@@ -38,6 +41,19 @@ async function showTasks(screen) {
   emailLink = null;
 }
 
+// The barrier lab is also loaded only when first opened.
+let lab = null;
+
+async function showLab({ page, hash }) {
+  try {
+    lab ??= await import("./barrier-lab/lab.js");
+  } catch {
+    $("lab-view").textContent = "The barrier lab could not load. Connect to the internet and reopen the app.";
+    return;
+  }
+  if (location.hash === hash) $("title").textContent = lab.show($("lab-view"), page);
+}
+
 function showScreen() {
   const screen = findScreen(location.hash);
   for (const s of document.querySelectorAll("[data-screen]")) s.hidden = s.dataset.screen !== screen.name;
@@ -49,6 +65,7 @@ function showScreen() {
   }
   scrollTo(0, 0);
   if (screen.name === "bs-probability") update();
+  if (screen.name === "barrier-lab") showLab({ ...screen, hash: location.hash });
   if (screen.name === "tasks") showTasks({ ...screen, hash: location.hash });
   else tasks?.hide();
 }
@@ -66,50 +83,11 @@ const FIELDS = [
 ];
 const TABLE_VOLS = [5, 10, 20, 30, 40, 60, 80, 100];
 
-const parse = (text) => (text.trim() === "" ? NaN : Number(text.trim().replace(",", ".").replace("−", "-")));
-const trim = (v) => String(Number(v.toFixed(4)));
 const pct = (p) => `${(100 * p).toFixed(1)}%`;
 const money = (v) =>
   v >= 1e7
     ? v.toLocaleString("en-US", { notation: v < 1e15 ? "compact" : "scientific", maximumFractionDigits: 2 })
     : v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-function buildInputs() {
-  for (const f of FIELDS) {
-    const row = document.createElement("div");
-    row.className = "field";
-    row.innerHTML = `
-      <label for="${f.id}">${f.label}</label>
-      <div class="stepper">
-        <button type="button" aria-label="Decrease ${f.label}">−</button>
-        <input id="${f.id}" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" value="${f.value}">
-        <button type="button" aria-label="Increase ${f.label}">+</button>
-      </div>
-      ${f.slider ? `<input type="range" min="1" max="100" value="${f.value}" aria-label="${f.label} slider">` : ""}`;
-    const input = row.querySelector(".stepper input");
-    const slider = row.querySelector("[type=range]");
-    const set = (v) => {
-      input.value = trim(v);
-      if (slider) slider.value = v;
-      update();
-    };
-    row.querySelectorAll("button").forEach((button, i) =>
-      button.addEventListener("click", () => {
-        const now = parse(input.value);
-        const next = (Number.isFinite(now) ? now : f.value) + (i ? f.step : -f.step);
-        set(Math.min(f.max, Math.max(f.min, next)));
-      })
-    );
-    input.addEventListener("focus", () => input.select());
-    input.addEventListener("keydown", (e) => e.key === "Enter" && input.blur());
-    input.addEventListener("input", () => {
-      if (slider) slider.value = parse(input.value);
-      update();
-    });
-    slider?.addEventListener("input", () => set(Number(slider.value)));
-    $("inputs").append(row);
-  }
-}
 
 function update() {
   const v = {};
@@ -178,7 +156,7 @@ function update() {
 
 /* ---------- Start ---------- */
 
-buildInputs();
+$("inputs").append(...FIELDS.map((f) => numberField(f, update)));
 addEventListener("hashchange", showScreen);
 let width = innerWidth;
 addEventListener("resize", () => {

@@ -6,7 +6,12 @@ Plain HTML, CSS and JavaScript: there is no build step and nothing to install.
 - `index.html`: every screen (Home, Knowledge, BS probability, Tasks)
 - `app.js`: navigation and the calculator
 - `black-scholes.js`: the formulas, ported from `learning-dash/models/black_scholes.py`
-- `chart.js`: the charts
+- `chart.js`: the charts on that screen
+- `dom.js`: helpers shared by the screens
+- `barrier-lab/`: LV against LSV one-touch pricing, ported from `lv-lsv-lab`
+  - `engine.js`, `analysis.js`: the calculations. They give the same numbers as the Python version when fed the same random draws
+  - `worker.js`: runs them in the background so the screen stays responsive
+  - `lab.js`, `plot.js`, `lab.css`: the pages and their charts
 - `sw.js`: offline support
 - `tasks.js`: shared task lists, stored in Firebase
 - `firestore.rules`: who can see and change lists. This is what keeps them private

@@ -1,7 +1,7 @@
 // Minimal SVG line chart. Dragging across it reports the x value under the finger.
-const NS = "http://www.w3.org/2000/svg";
+export const NS = "http://www.w3.org/2000/svg";
 
-function add(parent, tag, attrs, text) {
+export function add(parent, tag, attrs, text) {
   const node = document.createElementNS(NS, tag);
   for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
   if (text !== undefined) node.textContent = text;
@@ -9,7 +9,7 @@ function add(parent, tag, attrs, text) {
   return node;
 }
 
-function niceTicks(min, max, count) {
+export function niceTicks(min, max, count) {
   const raw = (max - min) / count;
   const base = 10 ** Math.floor(Math.log10(raw));
   const step = [1, 2, 5, 10].map((m) => m * base).find((s) => s >= raw);

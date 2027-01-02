@@ -11,6 +11,7 @@ import {
   arrayUnion, arrayRemove, deleteField, serverTimestamp, terminate, clearIndexedDbPersistence,
 } from "./vendor/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
+import { button, h } from "./dom.js";
 
 const $ = (id) => document.getElementById(id);
 const root = $("tasks-view");
@@ -22,20 +23,7 @@ let listeners = [];
 
 /* ---------- Helpers ---------- */
 
-// Builds an element. Text is always inserted as text, never as HTML, because other people write it.
-function h(tag, props = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [key, value] of Object.entries(props)) {
-    if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
-    else if (key in node) node[key] = value;
-    else node.setAttribute(key, value);
-  }
-  node.append(...children.flat().filter((c) => c !== null));
-  return node;
-}
-
 const field = (label, input) => h("label", { className: "stacked" }, label, input);
-const button = (text, onclick, className = "button") => h("button", { type: "button", className, onclick }, text);
 
 function say(text, isError = false) {
   $("tasks-message").textContent = text;

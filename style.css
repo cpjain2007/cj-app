@@ -52,7 +52,7 @@ main { max-width: 600px; margin: 0 auto; padding: 16px max(16px, env(safe-area-i
 .stepper:focus-within { border-color: var(--s1); }
 .stepper:has([aria-invalid=true]) { border-color: #dc3c3d; }
 [type=range] { --thumb: var(--s1); grid-column: 1 / -1; width: 100%; height: 36px; margin: 0; background: none; -webkit-appearance: none; appearance: none; }
-.field:nth-child(2) [type=range] { --thumb: var(--s2); }
+#inputs .field:nth-child(2) [type=range] { --thumb: var(--s2); }
 [type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--border); }
 [type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -11px; border: 3px solid var(--surface); border-radius: 50%; background: var(--thumb); box-shadow: 0 0 0 1px var(--border); }
 

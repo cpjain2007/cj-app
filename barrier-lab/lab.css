@@ -1,0 +1,70 @@
+/* Barrier lab. Builds on style.css. */
+:root { --s3: #00a383; --cold: #1757ac; --hot: #c22f30; --mid: #eeeeec; }
+@media (prefers-color-scheme: dark) { :root { --cold: #5aa2f5; --hot: #f0706f; --mid: #2a2a2a; } }
+
+.legend { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 8px; font-size: 13px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 50%; }
+.legend i.s1, .bars i.s1 { background: var(--s1); }
+.legend i.s2, .bars i.s2 { background: var(--s2); }
+.legend i.s3 { background: var(--s3); }
+.legend i.neutral { background: var(--neutral); }
+.figure .readout { margin: 4px 0; min-height: 40px; font-size: 13px; }
+.figure + .figure, .figure + h3 { margin-top: 16px; }
+.axis-name { margin: 0; color: var(--muted); font-size: 12px; }
+.plot { touch-action: pan-y; }
+.plot svg { display: block; width: 100%; user-select: none; -webkit-user-select: none; }
+.plot text { fill: var(--muted); font-size: 12px; }
+.plot .strong { fill: var(--text); }
+.plot .cell { font-size: 11px; }
+.line.s3 { stroke: var(--s3); }
+.line.ink { stroke: var(--text); stroke-width: 1.5; }
+.point.s3 { fill: var(--s3); }
+.point.neutral { fill: var(--neutral); }
+.point.ink { fill: var(--text); }
+.whisker { stroke-width: 1.5; opacity: .55; }
+.whisker.s1 { stroke: var(--s1); }
+.whisker.s2 { stroke: var(--s2); }
+.whisker.s3 { stroke: var(--s3); }
+.whisker.neutral { stroke: var(--neutral); }
+.touch { fill: none; stroke-width: 3; stroke-linecap: round; }
+.touch.s1 { stroke: var(--s1); }
+.touch.s2 { stroke: var(--s2); }
+.tolerance { fill: var(--neutral); opacity: .13; }
+.parting { fill: #f2a600; opacity: .16; }
+.touching { fill: var(--hot); opacity: .5; }
+.picked { fill: none; stroke: var(--text); stroke-width: 2; }
+.dot-s1 { fill: var(--s1); }
+.dot-s2 { fill: var(--s2); }
+.dot-s3 { fill: var(--s3); opacity: .6; }
+.dot-neutral { fill: var(--neutral); opacity: .35; }
+.scale { display: flex; align-items: center; gap: 8px; margin-top: 4px; color: var(--muted); font-size: 12px; }
+.scale i { flex: 1; height: 8px; border-radius: 4px; }
+.scale .diverging { background: linear-gradient(to right in oklab, var(--cold), var(--mid), var(--hot)); }
+.scale .sequential { background: linear-gradient(to right in oklab, var(--mid), var(--s1)); }
+
+.bars { margin-top: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.bars > div { display: grid; grid-template-columns: 96px 1fr 52px; align-items: center; gap: 8px; min-height: 30px; }
+.bars > div > span:last-child { text-align: right; }
+.track { position: relative; height: 18px; background: linear-gradient(var(--neutral), var(--neutral)) center / 1px 100% no-repeat; }
+.track i { position: absolute; top: 2px; bottom: 2px; }
+.track b { position: absolute; top: 8px; height: 2px; background: var(--text); opacity: .6; }
+
+.wide { overflow-x: auto; margin-top: 8px; }
+.wide table { font-size: 14px; }
+.wide th, .wide td { padding-right: 14px; white-space: nowrap; }
+.wide th:first-child, .wide td:first-child { position: sticky; left: 0; background: var(--surface); }
+.wide th:last-child, .wide td:last-child { padding-right: 0; }
+
+#lab-view h3 { margin: 16px 0 0; font-size: 15px; font-weight: 600; }
+#lab-view .value { font-size: 26px; }
+#lab-view .value small { color: var(--muted); font-size: 15px; font-weight: 400; }
+#lab-view .three { grid-template-columns: 1fr 1fr 1fr; }
+#lab-view .stacked:first-child { margin-top: 0; }
+#lab-view .formula { overflow-x: auto; }
+#lab-view details p:last-child { margin-bottom: 0; }
+.loading { opacity: .45; pointer-events: none; }
+.working { margin: 0; color: var(--muted); }
+progress { display: block; width: 100%; height: 6px; margin-top: 10px; accent-color: var(--s1); }
+.notice { border-left: 4px solid #f2a600; }
+.full { width: 100%; margin-top: 12px; }
