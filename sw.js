@@ -2,14 +2,15 @@
 // Add new files to FILES so they also work offline.
 const CACHE = "cj-app";
 const FILES = ["./", "style.css", "app.js", "black-scholes.js", "chart.js", "dom.js", "manifest.webmanifest",
-  "barrier-lab/lab.js", "barrier-lab/lab.css", "barrier-lab/plot.js", "barrier-lab/worker.js", "barrier-lab/engine.js", "barrier-lab/analysis.js",
-  "barrier-lab/ui.js", "barrier-lab/knockin.js", "barrier-lab/ki-page.js",
+  "lab/lab.js", "lab/lab.css", "lab/plot.js", "lab/worker.js", "lab/engine.js", "lab/analysis.js",
+  "lab/ui.js", "lab/knockin.js", "lab/ki-page.js",
   "tasks.js", "firebase-config.js", "vendor/firebase-app.js", "vendor/firebase-auth.js", "vendor/firebase-firestore.js",
   "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES)));
+  // "reload" skips the browser's own cache, which may still hold files from before an update.
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES.map((file) => new Request(file, { cache: "reload" })))));
 });
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
@@ -20,7 +21,8 @@ self.addEventListener("fetch", (event) => {
     (async () => {
       const cache = await caches.open(CACHE);
       try {
-        const response = await fetch(request);
+        // "no-cache" asks the server whether the file changed, so old and new files are never mixed.
+        const response = await fetch(request.url, { cache: "no-cache" });
         if (response.ok && !new URL(request.url).search) event.waitUntil(cache.put(request, response.clone()));
         return response;
       } catch (error) {

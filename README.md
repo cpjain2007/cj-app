@@ -8,7 +8,7 @@ Plain HTML, CSS and JavaScript: there is no build step and nothing to install.
 - `black-scholes.js`: the formulas, ported from `learning-dash/models/black_scholes.py`
 - `chart.js`: the charts on that screen
 - `dom.js`: helpers shared by the screens
-- `barrier-lab/`: LV against LSV one-touch pricing, ported from `lv-lsv-lab`
+- `lab/`: LV against LSV one-touch pricing, ported from `lv-lsv-lab`
   - `engine.js`, `analysis.js`: the calculations. They give the same numbers as the Python version when fed the same random draws
   - `knockin.js`, `ki-page.js`: the American knock-in put
   - `ui.js`: building blocks shared by both pages

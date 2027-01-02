@@ -204,9 +204,10 @@ export function show(root) {
       if (base !== mine) return; // the inputs changed meanwhile
       top.replaceChildren(...headline(r));
       rest.replaceChildren(...[...breakdown(r), ...pathAnalysis(), ...sweeps(), explain()].filter(Boolean));
-    } catch {
+    } catch (error) {
+      if (base && base !== mine) return; // base is empty after the worker crashed
       reset();
-      failed(status, price);
+      failed(status, error, price);
     }
   };
   root.replaceChildren(top, ...inputs(price), rest);

@@ -47,7 +47,7 @@ let lab = null;
 
 async function showLab({ page, hash }) {
   try {
-    lab ??= await import("./barrier-lab/lab.js");
+    lab ??= await import("./lab/lab.js");
   } catch {
     $("lab-view").textContent = "The barrier lab could not load. Connect to the internet and reopen the app.";
     return;
@@ -58,7 +58,7 @@ async function showLab({ page, hash }) {
 let kiPut = null;
 async function showKiPut() {
   try {
-    kiPut ??= await import("./barrier-lab/ki-page.js");
+    kiPut ??= await import("./lab/ki-page.js");
   } catch {
     $("ki-view").textContent = "This page could not load. Connect to the internet and reopen the app.";
     return;

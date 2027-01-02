@@ -229,6 +229,6 @@ onmessage = ({ data: { id, job, args } }) => {
   try {
     postMessage({ id, result: jobs[job](args, (progress) => postMessage({ id, progress })) });
   } catch (error) {
-    postMessage({ id, error: String(error?.stack ?? error) });
+    postMessage({ id, error: String(error) });
   }
 };

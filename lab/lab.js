@@ -514,9 +514,9 @@ export function show(root, page) {
         status.hidden = true;
         body.replaceChildren(...[page === "vanilla" ? null : notice(info), ...PAGES[page][2](info)].filter(Boolean));
       } else status.replaceWith(notice(info, true));
-    } catch {
+    } catch (error) {
       reset();
-      failed(status, attempt);
+      failed(status, error, attempt);
     }
   };
   if (PAGES[page]) root.replaceChildren(link(INPUTS, contract(), `${params.paths.toLocaleString("en-US")} paths. Tap to change the inputs.`), status, body);

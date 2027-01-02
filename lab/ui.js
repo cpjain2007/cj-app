@@ -46,13 +46,11 @@ export function createClient(onreset = () => {}) {
         const call = waiting.get(data.id);
         if (data.progress !== undefined) return call?.progress(data.progress);
         waiting.delete(data.id);
-        if (data.error) {
-          console.error(data.error);
-          call?.reject(new Error(data.error));
-        } else call?.resolve(data.result);
+        if (data.error) call?.reject(new Error(data.error));
+        else call?.resolve(data.result);
       };
       worker.onerror = (e) => {
-        for (const call of waiting.values()) call.reject(new Error(e.message));
+        for (const call of waiting.values()) call.reject(new Error(e.message || "the calculation files could not load"));
         reset();
       };
     }
@@ -83,9 +81,9 @@ export function createClient(onreset = () => {}) {
         const result = await ask(job, args, progress);
         if (!next) box.replaceChildren(...[draw(result)].flat().filter(Boolean));
         drawn = true;
-      } catch {
+      } catch (error) {
         drawn = false;
-        failed(box, () => run(args));
+        failed(box, error, () => run(args));
       }
       box.classList.remove("loading");
       busy = false;
@@ -110,8 +108,8 @@ export function createClient(onreset = () => {}) {
       try {
         kept[key] = await ask(job, args, working(box));
         show(kept[key]);
-      } catch {
-        box.replaceChildren(h("p", { className: "error", role: "alert" }, "The calculation failed. Fewer paths or time steps may help."));
+      } catch (error) {
+        failed(box, error, run);
       }
       start.disabled = false;
     }
@@ -168,7 +166,13 @@ export function working(box) {
     bar.value = f;
   };
 }
-export const failed = (box, retry) => box.replaceChildren(h("p", { className: "error", role: "alert" }, "The calculation failed. Fewer paths or time steps may help."), button("Try again", retry));
+export function failed(box, error, retry) {
+  console.error(error);
+  const reason = String(error?.message || error).split("\n")[0];
+  box.replaceChildren(h("p", { className: "error", role: "alert" }, "The calculation failed."),
+    note(/memory|allocation|array length/i.test(reason) ? "The phone ran out of memory. Use fewer paths or time steps." : "If trying again does not help, reload the app to get its latest files."),
+    note(`Details: ${reason}`), h("div", { className: "inline", style: "margin-top:12px" }, button("Try again", retry), button("Reload app", () => location.reload())));
+}
 
 export const edgesOf = (centres) => {
   const half = (centres.at(-1) - centres[0]) / (centres.length - 1) / 2;
