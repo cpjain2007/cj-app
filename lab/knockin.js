@@ -181,3 +181,69 @@ export function sweepModel({ market, surface, heston, barrier, mode, terms, tol 
   });
   return { rows, knock: estimateOf(cfg.paths, lv.trackers[keyOf(barrier)].touch(mode))[0] };
 }
+
+/* ---------- Grids over vol of vol, correlation, maturity and barrier ---------- */
+
+/* Mean and standard error of f(p), less the part explained by control variates: functions of p whose true mean
+   is zero. Uses least squares, and drops controls that do not vary. */
+export function controlled(n, f, controls) {
+  const mean = (g) => {
+    let s = 0;
+    for (let p = 0; p < n; p++) s += g(p);
+    return s / n;
+  };
+  const m = mean(f), residual = Float64Array.from({ length: n }, (_, p) => f(p) - m), used = [];
+  const dot = (a, b) => {
+    let s = 0;
+    for (let p = 0; p < n; p++) s += a[p] * b[p];
+    return s / n;
+  };
+  let estimate = m;
+  for (const g of controls) {
+    const e = Float64Array.from({ length: n }, (_, p) => g(p)), scale = dot(e, e);
+    let centre = mean((p) => e[p]); // mean of the control after removing the earlier ones
+    for (let p = 0; p < n; p++) e[p] -= centre;
+    for (const u of used) {
+      const k = dot(e, u.e) / u.size;
+      for (let p = 0; p < n; p++) e[p] -= k * u.e[p];
+      centre -= k * u.centre;
+    }
+    const size = dot(e, e);
+    if (!(size > 1e-10 * scale) || size < 1e-18) continue;
+    const beta = dot(residual, e) / size;
+    for (let p = 0; p < n; p++) residual[p] -= beta * e[p];
+    estimate -= beta * centre;
+    used.push({ e, size, centre });
+  }
+  return [estimate, Math.sqrt(dot(residual, residual) / (n - 1 - used.length))];
+}
+
+/* One simulation to the longest maturity prices every maturity and barrier. Returns price(heston), which
+   recalibrates LSV and gives diff[maturity][barrier] = LSV - LV as [mean, standard error].
+   LV and LSV have the same distribution of final spot, so payoffs of the final spot alone have a true gap of
+   zero. They serve as control variates, which removes noise that has nothing to do with the barrier. */
+export function gapGrid({ market, surface, mode, terms, tol }, cfg, maturities, barriers) {
+  const put = putOf(terms), n = cfg.paths, ends = maturities.map((T) => Math.max(1, rint(T / dtOf(cfg))));
+  const common = { market, surface, cfg, barriers, snapSteps: unique([...snapSteps(cfg), ...ends]) };
+  const run = (spec) => {
+    const paid = ends.map(() => null), simulated = simulate({ ...common, ...spec, onSnap: (step, x, trackers) => ends.forEach((end, m) => {
+      if (end !== step) return;
+      const df = Math.exp(-market.r * step * dtOf(cfg)), value = Float64Array.from(x, (v) => df * put(Math.exp(v)));
+      paid[m] = barriers.map((b) => {
+        const touch = trackers[keyOf(b)].touch(mode);
+        return value.map((v, p) => (v ? v * touch(p) : 0));
+      });
+    }) });
+    return { paid, simulated };
+  };
+  const lv = run({ model: "lv" });
+  return (heston) => {
+    const lsv = run({ model: "lsv", heston, condVar: calibrate(market, surface, heston, cfg) });
+    const diff = ends.map((end, m) => {
+      const [a, b] = [lv, lsv].map((r) => r.simulated.snaps[end].map(Math.exp)), gap = (f) => (p) => f(b[p]) - f(a[p]), below = (k) => gap((s) => Math.max(k - s, 0));
+      return barriers.map(({ level }, j) => controlled(n, (p) => lsv.paid[m][j][p] - lv.paid[m][j][p],
+        [gap((s) => s), gap(put), below(level), below((level + terms.strike) / 2)]));
+    });
+    return { diff, flagged: vanillaError(lv.simulated, lsv.simulated, tol).flagged };
+  };
+}

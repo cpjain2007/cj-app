@@ -59,7 +59,42 @@ export function createClient(onreset = () => {}) {
       worker.postMessage({ id: lastId, job, args });
     });
   }
+  /* Runs one job for each item of argsList, spread over several workers of their own. */
+  let pool = [];
+  const closePool = () => {
+    for (const w of pool) w.terminate();
+    pool = [];
+  };
+  function askMany(job, argsList, progress) {
+    closePool();
+    const results = [], count = Math.min(argsList.length, 4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1));
+    let sent = 0, done = 0;
+    return new Promise((resolve, reject) => {
+      const fail = (message) => {
+        closePool();
+        reject(new Error(message));
+      };
+      pool = Array.from({ length: count }, () => new Worker(new URL("worker.js", import.meta.url), { type: "module" }));
+      for (const w of pool) {
+        const next = () => {
+          if (sent < argsList.length) w.postMessage({ id: sent, job, args: argsList[sent++] });
+        };
+        w.onerror = (e) => fail(e.message || "the calculation files could not load");
+        w.onmessage = ({ data }) => {
+          if (data.error) return fail(data.error);
+          if (data.progress !== undefined) return;
+          results[data.id] = data.result;
+          progress(++done / argsList.length);
+          if (done < argsList.length) return next();
+          closePool();
+          resolve(results);
+        };
+        next();
+      }
+    });
+  }
   function reset() {
+    closePool();
     worker?.terminate();
     worker = null;
     waiting = new Map();
@@ -96,25 +131,26 @@ export function createClient(onreset = () => {}) {
     return { box, run };
   }
 
-  // A slow study that starts with a button. Its result is kept until the settings change.
+  /* A slow study that starts with a button. Its result is kept until the settings change. getArgs gives the
+     arguments of one job, or a list of them to share between several workers. */
   function study(title, text, label, job, getArgs, draw) {
     const box = h("div"), start = button(label, () => run(), "button primary full");
     const keyOf = (args) => job + JSON.stringify(args);
-    const show = (result) => box.replaceChildren(...[draw(result)].flat().filter(Boolean));
+    const show = (result, args) => box.replaceChildren(...[draw(result, args)].flat().filter(Boolean));
     async function run() {
       const args = getArgs(), key = keyOf(args);
       if (!args) return;
       start.disabled = true;
       try {
-        kept[key] = await ask(job, args, working(box));
-        show(kept[key]);
+        kept[key] = await (Array.isArray(args) ? askMany : ask)(job, args, working(box));
+        show(kept[key], args);
       } catch (error) {
         failed(box, error, run);
       }
       start.disabled = false;
     }
     const before = getArgs();
-    if (before && kept[keyOf(before)]) show(kept[keyOf(before)]);
+    if (before && kept[keyOf(before)]) show(kept[keyOf(before)], before);
     return h("div", { className: "card" }, title ? h("h2", {}, title) : null, text ? note(text) : null, start, h("div", { style: "margin-top:12px" }, box));
   }
   return { ask, live, study, reset };

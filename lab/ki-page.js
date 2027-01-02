@@ -1,6 +1,6 @@
 // Screen for the American knock-in put. The calculations are in knockin.js and run in a worker.
 import { button, h, numberField } from "../dom.js";
-import { barList, fixed, lineChart, signed, table } from "./plot.js";
+import { barList, fixed, heatmap, lineChart, signed, table, thumbnail } from "./plot.js";
 import {
   CATEGORIES, MODEL_GROUPS, card, choice, ci, createClient, failed, firsts, formula, how, html, note, pager, panels, pct, pm, read, spm, tile, warn, working,
 } from "./ui.js";
@@ -182,12 +182,76 @@ function sweeps() {
     }))];
 }
 
+/* ---------- Grids ---------- */
+
+const XIS = Array.from({ length: 14 }, (_, i) => i / 10), RHOS = Array.from({ length: 10 }, (_, i) => -i / 10);
+const percent = (v) => `${fixed(100 * v, 0)}%`, years = (T) => (T < 0.999 && Math.abs(12 * T - Math.round(12 * T)) < 1e-9 ? `${Math.round(12 * T)}M` : `${Number(T.toFixed(2))}Y`);
+// Too few time steps a year bias the gap when vol of vol is high.
+const QUALITY = { fine: [20000, 252], standard: [10000, 252], quick: [10000, 100] };
+let quality = "standard";
+const nearest = (list, v) => list.reduce((best, x, i) => (Math.abs(x - v) < Math.abs(list[best] - v) ? i : best), 0);
+const withOwn = (list, own) => (list.some((v) => Math.abs(v - own) < 1e-9) ? list : [...list, own]).sort((a, b) => a - b);
+
+function grids() {
+  const { spot } = params, maturities = withOwn([0.25, 0.5, 1, 2], params.T), levels = withOwn([50, 60, 70, 80, 90].map((v) => (v * spot) / 100), params.level);
+  const getArgs = () => {
+    const [paths, perYear] = QUALITY[quality], args = { params, maturities, levels, paths, stepsPerYear: Math.min(perYear, 504 / maturities.at(-1)) };
+    return points.map((point) => ({ ...args, point }));
+  };
+  // With no vol of vol the correlation has no effect, so that row needs one point only.
+  const points = XIS.flatMap((xi) => (xi ? RHOS : [params.rho]).map((rho) => ({ xi, rho }))), at = (i, j) => (j ? 1 + (j - 1) * RHOS.length + i : 0);
+  const barrierName = (l) => `${Number(((100 * l) / spot).toFixed(1))}%`, pick = { m: maturities.indexOf(params.T), b: levels.indexOf(params.level), i: nearest(RHOS, params.rho), j: nearest(XIS, params.xi) };
+  const UNIT = "% of notional", x = { title: "Correlation (%)", labels: RHOS.map((r) => fixed(100 * r, 0)), count: 10 }, y = { title: "Vol of vol", labels: XIS.map((v) => fixed(v, 1)) };
+
+  const draw = (results, [{ paths, stepsPerYear }]) => {
+    const cells = (m, b) => RHOS.map((_, i) => XIS.map((_, j) => results[at(i, j)].diff[m][b])), part = (c, f) => c.map((col) => col.map(f));
+    // At least 0.05 at full colour, so that gaps too small to show stay pale.
+    const chart = (c, spec) => heatmap({ unit: UNIT, top: Math.max(0.05, ...c.flat().map((v) => Math.abs(v[0]))), z: part(c, (v) => v[0]), interval: part(c, (v) => 1.96 * v[1]), text: part(c, (v) => signed(v[0]).replace(/([+−])0\./, "$1.")), ...spec });
+    const top = Math.max(...results.flatMap((r) => r.diff.flat().map((v) => Math.abs(v[0])))), big = h("div"), other = h("div"), buttons = [];
+    const main = () => {
+      const c = cells(pick.m, pick.b), name = `${years(maturities[pick.m])}, barrier ${barrierName(levels[pick.b])}`;
+      buttons.forEach(([node, m, b]) => node.setAttribute("aria-pressed", m === pick.m && b === pick.b));
+      big.replaceChildren(h("h3", {}, name), chart(c, { label: `LSV minus LV by vol of vol and correlation, ${name}`, x, y, height: 400 }),
+        h("details", {}, h("summary", {}, "Table with 95% intervals"), table([["Vol of vol", (j) => fixed(XIS[j], 1)], ...RHOS.map((r, i) => [`ρ ${percent(r)}`, (j) => spm(c[i][j])])], XIS.map((_, j) => j))));
+    };
+    const across = () => {
+      const c = maturities.map((_, m) => levels.map((_, b) => results[at(pick.i, pick.j)].diff[m][b]));
+      other.replaceChildren(chart(c, { label: "LSV minus LV by maturity and barrier", x: { title: "Maturity", labels: maturities.map(years) }, y: { title: "Knock-in barrier", labels: levels.map(barrierName) }, height: 50 + 32 * levels.length }));
+    };
+    const small = h("div", { className: "thumbs", style: `grid-template-columns:44px repeat(${maturities.length}, 1fr)` }, h("span"), maturities.map((T) => h("span", {}, years(T))),
+      levels.flatMap((l, b) => [h("span", {}, barrierName(l)), ...maturities.map((T, m) => {
+        const node = h("button", { type: "button", "aria-label": `${years(T)}, barrier ${barrierName(l)}`, onclick: () => {
+          Object.assign(pick, { m, b });
+          main();
+        } }, thumbnail(part(cells(m, b), (v) => v[0]), top));
+        buttons.push([node, m, b]);
+        return node;
+      })]));
+    const off = points.filter((_, k) => results[k].flagged > 2);
+    main();
+    across();
+    const selectOf = (label, list, key, name) => choice(label, list.map((v, i) => [i, name(v)]), pick[key], (v) => {
+      pick[key] = Number(v);
+      across();
+    });
+    return [big, note("Bold values differ from zero at 95% confidence. Orange-red means LSV is more expensive, blue means cheaper.", ` ${paths.toLocaleString("en-US")} paths, ${fixed(stepsPerYear, 0)} steps a year.`, " All cells use the same random numbers, so a whole patch can be off in the same direction. Change the random seed and run again to check."),
+      off.length ? note(`At ${off.length} of ${points.length} points, several vanillas are off by more than both ${params.tol} bp and three standard errors, from vol of vol ${fixed(Math.min(...off.map((p) => p.xi)), 1)} up. Treat those cells with more caution.`) : null,
+      h("h3", {}, "Every maturity and barrier"), note("Tap one to open it above. Axes are the same, and all share one colour scale, so stronger colour means a larger gap."), small,
+      h("h3", {}, "Maturity against barrier"), h("div", { className: "inline" }, selectOf("Vol of vol", XIS, "j", (v) => fixed(v, 1)), selectOf("Correlation", RHOS, "i", percent)), other];
+  };
+  const box = study("Vol of vol and correlation grids", `LSV − LV for an American KI put struck at 100% of spot, in % of notional${params.gearing === 100 ? "" : ` with ${params.gearing}% gearing`}. One run fills every grid and can take a few minutes, so keep the app open. The strikes, notional, paths and time steps above are not used here.`,
+    "Run grids", "kiGrid", getArgs, draw);
+  box.insertBefore(choice("Accuracy", [["quick", "Quick: 10,000 paths, 100 steps a year"], ["standard", "Standard: 10,000 paths, 252 steps a year"], ["fine", "Fine: 20,000 paths, 252 steps a year"]], quality, (v) => (quality = v)), box.querySelector("button"));
+  return box;
+}
+
 const explain = () => how("<strong>American</strong> here means the barrier can be hit at any time. The put itself pays only at maturity:",
   formula("notional × gearing × [ max(K − S<sub>T</sub>, 0) − max(K<sub>low</sub> − S<sub>T</sub>, 0) ] / S<sub>0</sub>"), "if spot has ever traded at or below the barrier, and zero otherwise.",
   "A knock-in put plus the matching knock-out put equals a put with no barrier. LV and LSV agree on that put, so the knock-in gap is exactly minus the knock-out gap.",
   html("ul", `<li><strong>Same finish, different journey.</strong> Both models finish at each spot equally often. The gap comes only from how many of those paths visited the barrier on the way.</li>
     <li><strong>Vol of vol</strong> makes high-volatility spells cluster, which changes how often a path touches and then recovers.</li>
     <li><strong>Correlation</strong> decides what volatility does after a touch. When it is negative, volatility tends to rise as spot falls and ease as it recovers.</li></ul>`),
+  "The grids price every maturity and barrier from the same paths. Payoffs that depend only on the final spot have no true LSV − LV gap, so any gap they show is noise, and the grids use it to correct the barrier gap. The result is more precise than the main price, and can differ from it within the intervals.",
   "With continuous monitoring, each step uses a Brownian bridge for the chance that spot crossed between two dates. Path-by-path views use one yes/no draw per step instead, so their totals differ slightly from the price.");
 
 // Shows the page inside `root` and returns the title for the header.
@@ -203,7 +267,7 @@ export function show(root) {
       const r = await mine;
       if (base !== mine) return; // the inputs changed meanwhile
       top.replaceChildren(...headline(r));
-      rest.replaceChildren(...[...breakdown(r), ...pathAnalysis(), ...sweeps(), explain()].filter(Boolean));
+      rest.replaceChildren(...[...breakdown(r), ...pathAnalysis(), ...sweeps(), grids(), explain()].filter(Boolean));
     } catch (error) {
       if (base && base !== mine) return; // base is empty after the worker crashed
       reset();

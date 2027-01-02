@@ -367,9 +367,10 @@ export const leverage = (run, i, x) => volSlice(run.surface, i * dtOf(run.cfg))(
 
 /* Simulates "bs", "lv" or "lsv". An LSV run without condVar calibrates the leverage function as it goes.
    store = m keeps the histories of the first m paths. start = {step, x, v} begins from given states.
+   onSnap(step, x, trackers) is called at each snapshot, with the barrier state so far.
    nearWidth accumulates the volatility of survivors within that log-distance of each barrier. */
 export function simulate({ model, market, surface, cfg, heston = null, condVar = null, flatVol = null, barriers = [],
-  snapSteps = [], store = 0, nearWidth = 0, start = null }) {
+  snapSteps = [], store = 0, nearWidth = 0, start = null, onSnap = null }) {
   const n = cfg.paths, dt = dtOf(cfg), root = Math.sqrt(dt), first = start?.step ?? 0, lsv = model === "lsv";
   const x = start ? Float64Array.from(start.x) : new Float64Array(n).fill(Math.log(market.spot));
   const v = !lsv ? null : start ? Float64Array.from(start.v) : new Float64Array(n).fill(heston.v0);
@@ -431,7 +432,10 @@ export function simulate({ model, market, surface, cfg, heston = null, condVar =
       run.x[i + 1] = Float32Array.from(x.subarray(0, store));
       if (lsv) run.v[i + 1] = Float32Array.from(v.subarray(0, store));
     }
-    if (snap.has(i + 1)) run.snaps[i + 1] = x.slice();
+    if (snap.has(i + 1)) {
+      run.snaps[i + 1] = x.slice();
+      onSnap?.(i + 1, x, run.trackers);
+    }
   }
   run.zeroShare = zero / n / Math.max(cfg.steps - first, 1);
   return run;

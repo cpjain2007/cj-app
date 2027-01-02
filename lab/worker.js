@@ -8,6 +8,8 @@ let c = null; // settings and simulated paths shared by every page
 let memo = {};
 const once = (key, make) => (memo[key] ??= make());
 
+let grid = null; // knock-in grids: prices one Heston set at every maturity and barrier
+
 function settings(p) {
   const pct = (v) => v / 100;
   return {
@@ -211,6 +213,17 @@ const jobs = {
     return bucketView(once("kiFeatures" + which, () => A.features(c[which], c.barrier, s.hit[which])), (p) => value[1][p] - value[0][p], name);
   },
   kiSweep: ({ points, paths, steps }, progress) => K.sweepModel(c, { ...study(paths, steps), every: Math.max(1, E.rint((c.cfg.every * steps) / c.cfg.steps)) }, points, progress),
+  // Runs in several workers at once, each with its own copy of the LV paths.
+  kiGrid({ params: p, maturities, levels, stepsPerYear, paths, point }) {
+    grid ??= (() => {
+      const s = settings({ ...p, kind: "down", payout: 0 }), T = Math.max(...maturities), steps = Math.max(1, E.rint(T * stepsPerYear));
+      const every = Math.max(1, E.rint((p.every * p.T * stepsPerYear) / p.steps)); // keeps the time between monitoring dates
+      // At-the-money strike, in % of notional
+      const terms = { strike: p.spot, lowStrike: 0, unit: p.gearing / p.spot };
+      return { heston: s.heston, price: K.gapGrid({ ...s, mode: p.mode, terms }, { ...s.cfg, T, steps, paths, every }, maturities, levels.map((level) => ({ kind: "down", level }))) };
+    })();
+    return grid.price({ ...grid.heston, ...point });
+  },
 
   numerics() {
     const { paths } = c.cfg, a = E.payoff(c.lv, c.barrier, "weight", c.payout), d = A.difference(c.lsv, c.lv, c.barrier, "weight", c.payout);

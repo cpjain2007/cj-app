@@ -112,11 +112,13 @@ export function lineChart(spec) {
 }
 
 /* Axes are {title, edges} for evenly spaced numbers or {title, labels} for categories. z[i][j] is the value at
-   column i, row j (from the bottom); NaN is left blank. */
-export function heatmap({ label, x, y, z, unit, diverging = true, digits = 2, text = null, height = 260 }) {
+   column i, row j (from the bottom); NaN is left blank. text[i][j] is written in the cell. `top` fixes the value
+   at full colour. interval[i][j] is a half-width: values further from zero than that are written in bold. */
+export function heatmap({ label, x, y, z, unit, diverging = true, digits = 2, text = null, height = 260, top: fixedTop = 0, interval = null }) {
   const HINT = "Touch a cell to read its value.", readout = h("p", { className: "readout" }, HINT);
-  const size = z.flat().filter(Number.isFinite).map(Math.abs).sort((a, b) => a - b), top = size[Math.floor(0.99 * (size.length - 1))] || 1e-9;
-  const color = (v) => `color-mix(in oklab, var(--${diverging && v < 0 ? "cold" : diverging ? "hot" : "s1"}) ${Math.min(100, (100 * Math.abs(v)) / top).toFixed(0)}%, var(--mid))`;
+  const size = z.flat().filter(Number.isFinite).map(Math.abs).sort((a, b) => a - b), top = fixedTop || size[Math.floor(0.99 * (size.length - 1))] || 1e-9;
+  const full = interval ? 60 : 100; // paler, so that text stays readable on it
+  const color = (v) => `color-mix(in oklab, var(--${diverging && v < 0 ? "cold" : diverging ? "hot" : "s1"}) ${Math.min(full, (full * Math.abs(v)) / top).toFixed(0)}%, var(--mid))`;
   const nx = z.length, ny = z[0].length;
   const plot = canvas(height, label, (svg, W, H) => {
     const names = y.labels ?? null, left = names ? 10 + 6.6 * Math.max(...names.map((s) => s.length)) : 36, right = 8, bottom = 38, upper = 6;
@@ -124,7 +126,7 @@ export function heatmap({ label, x, y, z, unit, diverging = true, digits = 2, te
     z.forEach((col, i) => col.forEach((v, j) => {
       if (!Number.isFinite(v)) return;
       add(svg, "rect", { x: left + i * cw, y: rowY(j), width: cw + 0.3, height: ch + 0.3, style: `fill:${color(v)}` });
-      if (text) add(svg, "text", { x: left + (i + 0.5) * cw, y: rowY(j) + ch / 2 + 4, "text-anchor": "middle", class: "strong cell" }, text[i][j]);
+      if (text) add(svg, "text", { x: left + (i + 0.5) * cw, y: rowY(j) + ch / 2 + 4, "text-anchor": "middle", class: `strong cell${interval && Math.abs(v) > interval[i][j] ? " sure" : ""}`, style: interval ? `font-size:${Math.min(11, cw / 2.7).toFixed(1)}px` : "" }, text[i][j]);
     }));
     const place = (axis, n, size, count) => {
       if (axis.labels) {
@@ -134,7 +136,7 @@ export function heatmap({ label, x, y, z, unit, diverging = true, digits = 2, te
       const [a, b] = [axis.edges[0], axis.edges.at(-1)], ticks = niceTicks(a, b, count - 1), format = tickLabel(ticks);
       return ticks.map((t) => [format(t), ((t - a) / (b - a)) * n * size]);
     };
-    for (const [t, p] of place(x, nx, cw, 6)) add(svg, "text", { x: Math.min(W - 12, left + p), y: H - bottom + 16, "text-anchor": "middle" }, t);
+    for (const [t, p] of place(x, nx, cw, x.count ?? 6)) add(svg, "text", { x: Math.min(W - 12, left + p), y: H - bottom + 16, "text-anchor": "middle" }, t);
     for (const [t, p] of place(y, ny, ch, names ? 20 : 7)) add(svg, "text", { x: left - 5, y: H - bottom - p + 4, "text-anchor": "end" }, t);
     xAxis(svg, x.title, W, H, left, right);
     const frame = add(svg, "rect", { width: cw, height: ch, class: "picked", visibility: "hidden" });
@@ -145,15 +147,23 @@ export function heatmap({ label, x, y, z, unit, diverging = true, digits = 2, te
       frame.setAttribute("y", rowY(j));
       frame.setAttribute("visibility", "visible");
       const v = z[i][j];
-      readout.textContent = `${y.title} ${name(y, j)}, ${x.title.toLowerCase()} ${name(x, i)}: ${Number.isFinite(v) ? `${diverging ? signed(v, digits) : fixed(v, digits)} ${unit}` : "too few paths"}`;
+      readout.textContent = `${y.title} ${name(y, j)}, ${x.title.toLowerCase()} ${name(x, i)}: ${Number.isFinite(v) ? `${diverging ? signed(v, digits) : fixed(v, digits)}${interval ? ` ± ${fixed(interval[i][j], digits)}` : ""} ${unit}` : "too few paths"}`;
     }, () => {
       frame.setAttribute("visibility", "hidden");
       readout.textContent = HINT;
     });
   });
   const scale = h("div", { className: "scale" }, h("span", {}, diverging ? signed(-top, digits) : "0"),
-    h("i", { className: diverging ? "diverging" : "sequential" }), h("span", {}, `${diverging ? signed(top, digits) : fixed(top, digits)} ${unit}`));
+    h("i", { className: interval ? "diverging pale" : diverging ? "diverging" : "sequential" }), h("span", {}, `${diverging ? signed(top, digits) : fixed(top, digits)} ${unit}`));
   return h("div", { className: "figure" }, readout, h("p", { className: "axis-name" }, y.title), plot, scale);
+}
+
+// A heatmap without axes, small enough to show many side by side.
+export function thumbnail(z, top) {
+  const svg = document.createElementNS(NS, "svg"), ny = z[0].length;
+  for (const [k, v] of Object.entries({ viewBox: `0 0 ${z.length} ${ny}`, preserveAspectRatio: "none", "aria-hidden": "true" })) svg.setAttribute(k, v);
+  z.forEach((col, i) => col.forEach((v, j) => add(svg, "rect", { x: i, y: ny - 1 - j, width: 1.03, height: 1.03, style: `fill:color-mix(in oklab, var(--${v < 0 ? "cold" : "hot"}) ${Math.min(100, (100 * Math.abs(v)) / top).toFixed(0)}%, var(--mid))` })));
+  return svg;
 }
 
 // Contributions as bars either side of zero. rows: [{label, value, err?}]
