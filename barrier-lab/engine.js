@@ -525,15 +525,17 @@ export function dupireCalls(market, surface, maturities, stepsPerYear = 500, nod
   return { K, logK: k, prices };
 }
 
-/* Continuously monitored one-touch paid at maturity. volAt(t) returns the volatility as a function of
-   log-spot. Returns {price, x, G}; G[i] holds S^2 * Gamma at time step i when wantGrid is set. */
-export function oneTouch(market, volAt, barrier, T, steps, payout = 100, { nodes = 801, substeps = 2, wantGrid = false } = {}) {
+/* Value of a claim that pays terminal(S) at maturity if the barrier is never touched, and is worth edge(tau)
+   on the barrier with tau years left. volAt(t) returns the volatility as a function of log-spot.
+   Returns {price, x, G}; G[i] holds S^2 * Gamma at time step i when wantGrid is set. */
+export function barrierPde(market, volAt, barrier, T, steps, { terminal = null, edge = () => 0, nodes = 801, substeps = 2, wantGrid = false } = {}) {
   const { r, q } = market, b = Math.log(barrier.level), x0 = Math.log(market.spot), down = barrier.kind === "down";
-  if (distance(barrier, x0) <= 0) return { price: payout * Math.exp(-r * T) };
+  if (distance(barrier, x0) <= 0) return { price: edge(T) };
   const far = Math.abs(x0 - b) + 2 * Math.sqrt(T) * (down ? 0.45 : 1);
   const x = down ? linspace(b, b + far, nodes) : linspace(b - far, b, nodes);
   const dx = x[1] - x[0], dt = T / steps, V = new Float64Array(nodes), G = wantGrid ? [] : null;
   const [lo, di, up, rhs, work] = Array.from({ length: 5 }, () => new Float64Array(nodes));
+  if (terminal) for (let j = 1; j < nodes - 1; j++) V[j] = terminal(Math.exp(x[j]));
   for (let i = steps - 1; i >= 0; i--) {
     const [parts, theta] = i >= steps - 2 ? [4, 1] : [substeps, 0.5], h = dt / parts;
     for (let m = 0; m < parts; m++) {
@@ -544,7 +546,7 @@ export function oneTouch(market, volAt, barrier, T, steps, payout = 100, { nodes
         up[j] = a / dx ** 2 + c / (2 * dx);
         di[j] = (-2 * a) / dx ** 2 - r;
       }
-      const value = payout * Math.exp(-r * (T - (i + 1) * dt + (m + 1) * h));
+      const value = edge(T - (i + 1) * dt + (m + 1) * h);
       march(V, lo, di, up, h, theta, down ? value : 0, down ? 0 : value, rhs, work);
     }
     if (wantGrid) {
@@ -557,6 +559,9 @@ export function oneTouch(market, volAt, barrier, T, steps, payout = 100, { nodes
   }
   return { price: interp(x0, x, V), x, G };
 }
+// Continuously monitored one-touch paid at maturity.
+export const oneTouch = (market, volAt, barrier, T, steps, payout = 100, options = {}) =>
+  barrierPde(market, volAt, barrier, T, steps, { edge: (tau) => payout * Math.exp(-market.r * tau), ...options });
 export const lvOneTouch = (market, surface, barrier, T, steps, payout) =>
   oneTouch(market, (t) => volSlice(surface, t), barrier, T, steps, payout).price;
 

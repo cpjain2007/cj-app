@@ -1,6 +1,7 @@
 // Runs the engine off the main thread. Each message {id, job, args} gets progress messages and one answer.
 import * as E from "./engine.js";
 import * as A from "./analysis.js";
+import * as K from "./knockin.js";
 
 const DOWN = [60, 70, 75, 80, 85, 90, 95], UP = [105, 110, 115, 120, 130];
 let c = null; // settings and simulated paths shared by every page
@@ -48,6 +49,14 @@ function vanillaView(lv, lsv, report) {
       z: steps.map((i) => spots.map((v) => (lsv.condVar.trusts(i, Math.log(v)) ? E.leverage(lsv, i, Math.log(v)) : NaN))),
     },
   };
+}
+
+// Splits diff(p) by one path characteristic, and ranks the largest buckets across all of them.
+function bucketView(all, diff, name) {
+  const names = Object.keys(all), chosen = names.includes(name) ? name : names[0];
+  const ranked = names.flatMap((k) => (A.bucketContributions(all[k], diff, 5) ?? []).map((r) => ({ ...r, name: k })));
+  ranked.sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution));
+  return { names, name: chosen, rows: A.bucketContributions(all[chosen], diff, 10), ranked: ranked.slice(0, 10) };
 }
 
 const jobs = {
@@ -143,10 +152,7 @@ const jobs = {
   buckets({ mode, which, name }) {
     const touch = mode === "weight" ? "sampled" : mode;
     const all = once(`features${which}${touch}`, () => A.features(c[which], c.barrier, c[which].trackers[E.keyOf(c.barrier)][touch]));
-    const names = Object.keys(all), diff = A.difference(c.lsv, c.lv, c.barrier, mode, c.payout), chosen = names.includes(name) ? name : names[0];
-    const ranked = names.flatMap((k) => (A.bucketContributions(all[k], diff, 5) ?? []).map((r) => ({ ...r, name: k })));
-    ranked.sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution));
-    return { names, name: chosen, rows: A.bucketContributions(all[chosen], diff, 10), ranked: ranked.slice(0, 10) };
+    return bucketView(all, A.difference(c.lsv, c.lv, c.barrier, mode, c.payout), name);
   },
 
   sweep: ({ points, paths, steps }, progress) => A.sweep(c, study(paths, steps), points.map((p) => ({ ...c.heston, ...p })), progress),
@@ -175,6 +181,36 @@ const jobs = {
     const spots = [...cells.map(([lo]) => lo), cells.at(-1)[1]], times = E.linspace(0, c.cfg.T, 9), ends = [...times.slice(0, 8), c.cfg.T + 1e-9];
     return { z: A.sensitivityMap(c, c.cfg.T, 126, spots, ends, progress), times, spots, open: 1e4 * k };
   },
+
+  /* Knock-in put. These jobs run in a worker of their own, where c also holds the payoff terms. */
+  kiBase(p, progress) {
+    memo = {};
+    c = settings({ ...p, kind: "down", payout: 0 });
+    c.mode = p.mode;
+    c.terms = { strike: p.strike, lowStrike: p.lowStrike, unit: (p.notional * p.gearing) / 100 / p.spot };
+    K.simulateBoth(c, progress);
+    return K.summary(c);
+  },
+  kiRebuild: () => K.rebuild(c),
+  kiTerminal: () => K.byTerminal(c),
+  kiTime: () => K.byTime(c),
+  kiCategories: () => K.pairPayoffs(c, pairs(K.definite(c.mode))).rows,
+  kiPair({ show, position }) {
+    const s = pairs(K.definite(c.mode)), { value } = once("payoffs", () => K.pairPayoffs(c, s));
+    const items = once("ki" + show, () => {
+      const sign = { lower: 1, higher: -1 }[show], gap = (p) => sign * (value[1][p] - value[0][p]);
+      if (!sign) return s.members(show);
+      return Array.from({ length: s.m }, (_, p) => p).filter((p) => gap(p) < 0).sort((a, b) => gap(a) - gap(b));
+    });
+    if (!items.length) return { count: 0 };
+    const at = Math.min(items.length, Math.max(1, position)), p = items[at - 1];
+    return { count: items.length, position: at, pays: [value[0][p], value[1][p]], lv: s.detail(p, "lv"), lsv: s.detail(p, "lsv"), window: s.divergence(p) };
+  },
+  kiBuckets({ which, name }) {
+    const s = pairs(K.definite(c.mode)), { value } = once("payoffs", () => K.pairPayoffs(c, s));
+    return bucketView(once("kiFeatures" + which, () => A.features(c[which], c.barrier, s.hit[which])), (p) => value[1][p] - value[0][p], name);
+  },
+  kiSweep: ({ points, paths, steps }, progress) => K.sweepModel(c, { ...study(paths, steps), every: Math.max(1, E.rint((c.cfg.every * steps) / c.cfg.steps)) }, points, progress),
 
   numerics() {
     const { paths } = c.cfg, a = E.payoff(c.lv, c.barrier, "weight", c.payout), d = A.difference(c.lsv, c.lv, c.barrier, "weight", c.payout);

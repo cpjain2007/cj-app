@@ -163,9 +163,10 @@ export function touchTimes(lv, lsv, barrier, mode, scale, buckets = 12) {
 /* ---------- Surviving paths ----------
    Two checks come out of one pass through the stored LSV paths. Neither depends on path pairing.
    1. Survivor projection: surviving paths obey the absorbing forward equation with diffusion
-      E[L^2 v | S, alive], so an LV one-touch priced with that surface equals the LSV price.
+      E[L^2 v | S, alive], so an LV barrier price on that surface equals the LSV price.
    2. Gamma attribution: LSV - LV = E[ integral until touch of df * (L^2 v - sigma_LV^2) / 2 * S^2 V_SS dt ]. */
-export function survivorAnalysis(lsv, barrier, payout, weighting = "weight", { every = 4, blocks = 12 } = {}) {
+// pde(volAt, wantGrid) replaces the one-touch with another claim that stops at the barrier.
+export function survivorAnalysis(lsv, barrier, payout, weighting = "weight", { every = 4, blocks = 12, pde = null } = {}) {
   const { cfg, market, surface } = lsv, m = lsv.x[0].length, dt = dtOf(cfg), scale = market.spot / 100;
   const edges = linspace(40, 160, 49).map((s) => s * scale), logs = edges.map(Math.log), nb = edges.length - 1;
   const steps = [];
@@ -173,7 +174,8 @@ export function survivorAnalysis(lsv, barrier, payout, weighting = "weight", { e
   const acc = {};
   for (const name of ["all", "alive", "touched"]) acc[name] = steps.map(() => [0, 1, 2].map(() => new Float64Array(nb)));
   const ratio = new ConditionalMean(cfg.steps, cfg.bandwidth, cfg.minEff);
-  const lv = oneTouch(market, (t) => volSlice(surface, t), barrier, cfg.T, cfg.steps, payout, { wantGrid: true });
+  const solve = pde ?? ((volAt, wantGrid) => oneTouch(market, volAt, barrier, cfg.T, cfg.steps, payout, { wantGrid }));
+  const lv = solve((t) => volSlice(surface, t), true);
   const x0 = lv.x[0], dx = lv.x[1] - x0, top = lv.x.length - 1;
   const flow = Array.from({ length: blocks }, () => new Float64Array(nb)), perPath = new Float64Array(m), rel = new Float64Array(m);
 
@@ -213,7 +215,7 @@ export function survivorAnalysis(lsv, barrier, payout, weighting = "weight", { e
     vol: each((w, _, b) => Math.sqrt(b / w)), // sqrt of conditional mean variance
     spread: each((w, a, b) => Math.sqrt(Math.max(b / w - (a / w) ** 2, 0))),
     target: steps.map((i) => centres.map((s) => volSlice(surface, i * dt)(Math.log(s)))),
-    projected: oneTouch(market, projected, barrier, cfg.T, cfg.steps, payout).price,
+    projected: solve(projected, false).price,
     lvPrice: lv.price,
     flow: flow.map((f) => Array.from(f)), flowTimes: linspace(0, cfg.T, blocks + 1),
     total: estimateOf(m, (p) => perPath[p]),

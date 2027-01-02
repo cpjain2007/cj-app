@@ -10,6 +10,7 @@ const SCREENS = {
   "#/": { name: "home", title: "CJ" },
   "#/knowledge": { name: "knowledge", title: "Knowledge", parent: "#/" },
   "#/knowledge/bs-probability": { name: "bs-probability", title: "BS probability", parent: "#/knowledge" },
+  "#/knowledge/ki-put": { name: "ki-put", title: "American KI put", parent: "#/knowledge" },
 };
 
 function findScreen(hash) {
@@ -54,6 +55,17 @@ async function showLab({ page, hash }) {
   if (location.hash === hash) $("title").textContent = lab.show($("lab-view"), page);
 }
 
+let kiPut = null;
+async function showKiPut() {
+  try {
+    kiPut ??= await import("./barrier-lab/ki-page.js");
+  } catch {
+    $("ki-view").textContent = "This page could not load. Connect to the internet and reopen the app.";
+    return;
+  }
+  if (location.hash === "#/knowledge/ki-put") kiPut.show($("ki-view"));
+}
+
 function showScreen() {
   const screen = findScreen(location.hash);
   for (const s of document.querySelectorAll("[data-screen]")) s.hidden = s.dataset.screen !== screen.name;
@@ -66,6 +78,7 @@ function showScreen() {
   scrollTo(0, 0);
   if (screen.name === "bs-probability") update();
   if (screen.name === "barrier-lab") showLab({ ...screen, hash: location.hash });
+  if (screen.name === "ki-put") showKiPut();
   if (screen.name === "tasks") showTasks({ ...screen, hash: location.hash });
   else tasks?.hide();
 }

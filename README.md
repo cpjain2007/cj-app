@@ -10,6 +10,8 @@ Plain HTML, CSS and JavaScript: there is no build step and nothing to install.
 - `dom.js`: helpers shared by the screens
 - `barrier-lab/`: LV against LSV one-touch pricing, ported from `lv-lsv-lab`
   - `engine.js`, `analysis.js`: the calculations. They give the same numbers as the Python version when fed the same random draws
+  - `knockin.js`, `ki-page.js`: the American knock-in put
+  - `ui.js`: building blocks shared by both pages
   - `worker.js`: runs them in the background so the screen stays responsive
   - `lab.js`, `plot.js`, `lab.css`: the pages and their charts
 - `sw.js`: offline support

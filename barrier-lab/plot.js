@@ -43,7 +43,7 @@ function xAxis(svg, title, W, H, left, right) {
 }
 
 /* spec: { label, x, xTitle, series: [{name, cls, y, err?, dash?}], digits?, xDigits?, height?, logX?, zero?, points?,
-           yRange?, band?: [lo, hi], hline?, vline?: {x, text}, windows?: [{from, to, cls}], touches?: [{x, y, cls}] } */
+           yRange?, band?: [lo, hi], hline?, strike?, vline?: {x, text}, windows?: [{from, to, cls}], touches?: [{x, y, cls}] } */
 export function lineChart(spec) {
   const { x, series, digits = 2, xDigits = 2, height = 210 } = spec, HINT = "Drag across the chart to read values.";
   const readout = h("p", { className: "readout" }, HINT);
@@ -79,6 +79,7 @@ export function lineChart(spec) {
     for (const t of marks) add(svg, "text", { x: Math.min(W - right - 4, X(t)), y: H - bottom + 16, "text-anchor": "middle" }, xLabel(t));
     xAxis(svg, spec.xTitle, W, H, left, right);
     if (spec.hline !== undefined) add(svg, "line", { x1: left, x2: W - right, y1: Y(spec.hline), y2: Y(spec.hline), class: "marker" });
+    if (spec.strike !== undefined && spec.strike > y0 && spec.strike < y1) add(svg, "line", { x1: left, x2: W - right, y1: Y(spec.strike), y2: Y(spec.strike), class: "marker" });
     if (spec.vline && spec.vline.x >= x[0] && spec.vline.x <= x.at(-1)) add(svg, "line", { x1: X(spec.vline.x), x2: X(spec.vline.x), y1: top, y2: H - bottom, class: "marker" });
     for (const { y, cls, err, dash } of series) {
       let d = "", pen = false;
